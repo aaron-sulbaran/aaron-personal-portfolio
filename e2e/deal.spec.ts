@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 import { test, expect } from "./support/fixtures";
-import { openHome, scrollToFoot, waitForScene } from "./support/coil";
+import { firstWheel, openHome, scrollToFoot, waitForScene, watchFirstWheel } from "./support/coil";
 import { noPromptDue } from "./support/cards";
 import { siteContent } from "@/lib/content";
 
@@ -198,12 +198,16 @@ test("deal: nothing opens and no wheel is captured before the Coil unfurls, and 
   await page.waitForFunction(() => ["unfurled", "dealt"].includes(document.documentElement.dataset.deal ?? ""), null, { timeout: 20_000 });
   // The page's own scroll to the cards is over, and the pointer has not moved since: the Coil is the reader's from the unfurl, before the columns are in.
   await page.waitForFunction(() => Math.abs(document.getElementById("work")!.getBoundingClientRect().top) < 2, null, { timeout: 8000 });
-  const probe = await page.evaluate(({ x, y }) => (window as unknown as { __coil: { captureAt: (x: number, y: number) => { onCard: boolean } } }).__coil.captureAt(x, y), centre);
-  expect(probe.onCard, "the parked pointer is over the Coil").toBe(true);
+  // The resting Coil has gaps between its cards and its idle drift carries them past the parked pointer, so
+  // at the unfurl the pointer can sit in one. The drift brings a card under it within a beat; the pointer
+  // still never moves. What was under it when the wheel began is the gesture's precondition.
+  await page.waitForFunction(({ x, y }) => (window as unknown as { __coil: { captureAt: (x: number, y: number) => { onCard: boolean } } }).__coil.captureAt(x, y).onCard, centre, { timeout: 5000 });
+  await watchFirstWheel(page);
   const offsetBefore = await page.evaluate(() => (window as unknown as { __coil: { offset: () => number } }).__coil.offset());
   // A fresh gesture: the wheel has been quiet for far longer than the gesture gap.
   const stateAtGesture = await page.evaluate(() => document.documentElement.dataset.deal);
   await page.mouse.wheel(0, 120);
+  expect((await firstWheel(page)).onCard, "the parked pointer is over the Coil when the wheel begins").toBe(true);
   expect(await page.evaluate(() => (window as unknown as { __coil: { captured: number } }).__coil.captured), `a wheel gesture at ${stateAtGesture}`).toBeGreaterThan(0);
   expect(await page.evaluate(() => (window as unknown as { __coil: { owner: () => string } }).__coil.owner())).toBe("coil");
   await expect.poll(() => page.evaluate(() => (window as unknown as { __coil: { offset: () => number } }).__coil.offset()), { message: "the Coil turns under the wheel" }).not.toBeCloseTo(offsetBefore, 1);
