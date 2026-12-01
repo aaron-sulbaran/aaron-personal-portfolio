@@ -71,3 +71,6 @@ app/fonts/*
 
 # The photo export manifest holds local paths to the originals; scripts/export-photos.mjs reads it at run time.
 docs/content/photo-export-manifest.json
+
+# Built locally with my school address (scripts/gmail-identity/README.md); never commit it.
+scripts/gmail-identity/signature-ut.html
