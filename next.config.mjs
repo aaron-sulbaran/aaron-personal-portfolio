@@ -59,8 +59,14 @@ const nextConfig = {
     return zoneRewrites(zones.data);
   },
   // Every response, pages, assets and 404s alike (lib/security/headers.mjs).
+  // The email signature images stay fetchable (mail image proxies must load
+  // them, so no robots.txt rule) but out of search. Their URLs live in every
+  // sent email: never rename, move or delete them.
   async headers() {
-    return [{ source: "/:path*", headers: SECURITY_HEADERS }];
+    return [
+      { source: "/:path*", headers: SECURITY_HEADERS },
+      { source: "/brand/:file(as-signature-.*)", headers: [{ key: "X-Robots-Tag", value: "noindex" }] },
+    ];
   },
 };
 
