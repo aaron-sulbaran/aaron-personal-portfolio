@@ -3,6 +3,7 @@
 import { PillToggle } from "@/components/fx/PillToggle";
 import { useCoarsePointer } from "@/components/useCoarsePointer";
 import { siteContent } from "@/lib/content";
+import { TOKEN_TOOLS } from "@/lib/metrics/skyline/stack";
 import type { SeriesChoice } from "@/lib/metrics/settings";
 
 const copy = siteContent.metrics.chart;
@@ -20,9 +21,10 @@ export function SeriesToggle({ value, onChange }: { value: SeriesChoice; onChang
 // The Tokens view's key: each tool's strongest step beside its name.
 export function ToolKey({ colors }: { colors: string[] }) {
   const t = siteContent.metrics.tokens;
+  const names = { claude: t.keyClaude, codex: t.keyCodex, muse: t.keyMuse };
   return (
     <ul aria-label={t.keyLabel} className="flex items-center gap-3 font-label text-label-sm text-muted">
-      {[t.keyClaude, t.keyCodex].map((name, i) => (
+      {TOKEN_TOOLS.map((tool) => names[tool]).map((name, i) => (
         <li key={name} className="flex items-center gap-1.5">
           <span aria-hidden="true" className="h-[11px] w-[11px] rounded-[2px] transition-[background-color] duration-500 motion-reduce:transition-none" style={{ background: colors[i] }} />
           {name}

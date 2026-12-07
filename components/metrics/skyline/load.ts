@@ -1,5 +1,6 @@
 import { barHeight, camera, dayMs, type Cell, type RGB } from "@/lib/metrics/skyline/maths";
 import { newCssCache } from "@/lib/metrics/skyline/cssCache";
+import { TOKEN_TOOLS } from "@/lib/metrics/skyline/stack";
 import { OUTLINE_LEN, SILHOUETTE_LEN } from "@/lib/metrics/skyline/prism";
 import { NO_DEPTH, type Scene } from "./draw";
 import type { Model } from "./engine";
@@ -33,7 +34,7 @@ export const newScene = (
   labelW: 30,
   font,
   col: new Float32Array(18),
-  col2: new Float32Array(12),
+  pals: new Float32Array(TOKEN_TOOLS.length * 12),
   fg: fallback,
   bg: fallback,
   bgCss: "",
@@ -47,17 +48,16 @@ export const newScene = (
   hFrom: new Float32Array(0),
   hTo: new Float32Array(0),
   hgt: new Float32Array(0),
-  shFrom: new Float32Array(0),
-  shTo: new Float32Array(0),
-  shr: new Float32Array(0),
+  cutsFrom: new Float32Array(0),
+  cutsTo: new Float32Array(0),
+  cuts: new Float32Array(0),
   cFrom: new Float32Array(0),
-  low: new Float32Array(0),
-  up: new Float32Array(0),
+  seg: new Float32Array(0),
   sw: 1,
   swStagger: 0,
   swReverse: false,
   gap: 0,
-  tone: new Float32Array(6),
+  tone: new Float32Array(TOKEN_TOOLS.length * 3),
   zs: new Float32Array(0),
   hover: new Float32Array(0),
   dim: new Float32Array(0),
@@ -101,12 +101,11 @@ const grow = (s: Scene, n: number) => {
   s.hFrom = new Float32Array(n);
   s.hTo = new Float32Array(n);
   s.hgt = new Float32Array(n);
-  s.shFrom = new Float32Array(n);
-  s.shTo = new Float32Array(n);
-  s.shr = new Float32Array(n);
-  s.cFrom = new Float32Array(n * 6);
-  s.low = new Float32Array(n * 3);
-  s.up = new Float32Array(n * 3);
+  s.cutsFrom = new Float32Array(n * (TOKEN_TOOLS.length - 1));
+  s.cutsTo = new Float32Array(n * (TOKEN_TOOLS.length - 1));
+  s.cuts = new Float32Array(n * (TOKEN_TOOLS.length - 1));
+  s.cFrom = new Float32Array(n * TOKEN_TOOLS.length * 3);
+  s.seg = new Float32Array(n * TOKEN_TOOLS.length * 3);
   s.zs = new Float32Array(n);
   s.hover = new Float32Array(n);
   s.dim = new Float32Array(n);
@@ -130,7 +129,7 @@ export function loadModel(s: Scene, m: Model, heightScale: number, locale: strin
     s.lv[i] = c.kind === "future" ? 5 : c.level;
     s.skip[i] = c.kind === "outside" ? 1 : 0;
     s.hTo[i] = barHeight(c.count, m.max, heightScale, m.curve);
-    s.shTo[i] = m.stack ? m.stack[i] : 1;
+    for (let k = 0; k < TOKEN_TOOLS.length - 1; k++) s.cutsTo[i * (TOKEN_TOOLS.length - 1) + k] = m.stack ? m.stack[i][k] : 1;
   }
   s.months = m.months;
   const wf = new Intl.DateTimeFormat(locale, { weekday: "short", timeZone: "UTC" });
@@ -143,37 +142,31 @@ export function loadModel(s: Scene, m: Model, heightScale: number, locale: strin
 
 // What the bars show this frame, by date, copied out before a new model
 // reallocates the arrays.
-export type Shown = { at: Map<string, number>; h: Float32Array; sh: Float32Array; low: Float32Array; up: Float32Array };
+export type Shown = { at: Map<string, number>; h: Float32Array; cuts: Float32Array; seg: Float32Array };
 
 export const capture = (s: Scene, cells: Cell[]): Shown => ({
   at: new Map(cells.map((c, i) => [c.date, i])),
   h: s.hgt.slice(0, s.n),
-  sh: s.shr.slice(0, s.n),
-  low: s.low.slice(0, s.n * 3),
-  up: s.up.slice(0, s.n * 3),
+  cuts: s.cuts.slice(0, s.n * (TOKEN_TOOLS.length - 1)),
+  seg: s.seg.slice(0, s.n * TOKEN_TOOLS.length * 3),
 });
 
 // The switch starts from what was shown; a day the last model did not have
 // grows from nothing in the empty colour. With nothing shown, there is no
 // switch: every bar starts where it ends.
 export function startFrom(s: Scene, cells: Cell[], shown: Shown | null) {
+  const cutsPer = TOKEN_TOOLS.length - 1;
   for (let i = 0; i < s.n; i++) {
     const j = shown ? shown.at.get(cells[i].date) : undefined;
-    const o = i * 6;
+    const o = i * TOKEN_TOOLS.length * 3;
     if (shown && j !== undefined) {
       s.hFrom[i] = shown.h[j];
-      s.shFrom[i] = shown.sh[j];
-      for (let ch = 0; ch < 3; ch++) {
-        s.cFrom[o + ch] = shown.low[j * 3 + ch];
-        s.cFrom[o + 3 + ch] = shown.up[j * 3 + ch];
-      }
+      for (let k = 0; k < cutsPer; k++) s.cutsFrom[i * cutsPer + k] = shown.cuts[j * cutsPer + k];
+      for (let k = 0; k < TOKEN_TOOLS.length * 3; k++) s.cFrom[o + k] = shown.seg[j * TOKEN_TOOLS.length * 3 + k];
     } else {
       s.hFrom[i] = shown ? 0 : s.hTo[i];
-      s.shFrom[i] = shown ? 1 : s.shTo[i];
-      for (let ch = 0; ch < 3; ch++) {
-        s.cFrom[o + ch] = s.col[ch];
-        s.cFrom[o + 3 + ch] = s.col[ch];
-      }
+      for (let k = 0; k < cutsPer; k++) s.cutsFrom[i * cutsPer + k] = shown ? 1 : s.cutsTo[i * cutsPer + k];
+      for (let tool = 0; tool < TOKEN_TOOLS.length; tool++) for (let ch = 0; ch < 3; ch++) s.cFrom[o + tool * 3 + ch] = s.col[ch];
     }
   }
 }

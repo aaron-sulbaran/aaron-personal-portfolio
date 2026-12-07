@@ -12,7 +12,7 @@ import { FIGURE_COUNT, useWave } from "./useWave";
 
 const { metrics } = siteContent;
 
-// Commits (GitHub) or Tokens (Claude Code and Codex): one chart, one canvas.
+// Commits (GitHub) or Tokens (Claude Code, Codex and Muse Code): one chart, one canvas.
 // The choice is a press, not a route; the chart never remounts, so the bars
 // move to the new series in place and the seen rule and the morph carry on.
 // The switch is one wave across the strip (useWave): the bars, each figure

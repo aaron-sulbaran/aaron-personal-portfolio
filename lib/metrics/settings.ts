@@ -21,14 +21,14 @@ export const SKYLINE = {
 // (under 300px/s for 120ms), or slow enough to watch the whole morph.
 export const MORPH = { triggerPct: 60, inViewShare: 0.6, settledMs: 120, settleSpeed: 300, durationMs: 1300 } as const;
 
-// Which series the strip's chart shows: Commits (GitHub) or Tokens (Claude Code and Codex).
+// Which series the strip's chart shows: Commits (GitHub) or Tokens (Claude Code, Codex and Muse Code).
 export type SeriesChoice = "commits" | "tokens";
 
 // The Tokens view and the switch between the two. The token days are far more
 // skewed than the commits (one 7.5B day over a 72M median), so the curve lifts
 // the small days.
 // minShare 0 draws each tool's true share of a day; segmentGap is the seam of
-// page colour between the two tools' segments, in CSS pixels. The wave is the
+// page colour between adjacent segments, in CSS pixels. The wave is the
 // switch carried across the strip (lib/metrics/wave.ts): waveGapMs between
 // one figure's mask and the next, waveOffsetMs between the bars and the first
 // figure, maskMs for one mask (a figure's out and in each take one).

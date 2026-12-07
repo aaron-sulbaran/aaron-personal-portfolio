@@ -7,7 +7,7 @@ import { formatCompact, tokenTip } from "@/lib/metrics/format";
 import { dayValues, type Series, type UsageDay } from "@/lib/metrics/series";
 import { SKYLINE } from "@/lib/metrics/settings";
 import { accentRamp, buildGrid, dayMs, monthLabels } from "@/lib/metrics/skyline/maths";
-import { lowerShare, tokenRamps } from "@/lib/metrics/skyline/stack";
+import { stackCuts, tokenRamps, TOKEN_TOOLS } from "@/lib/metrics/skyline/stack";
 import { createEngine, type Engine, type EngineConfig, type Model, type ThemeReadout } from "./skyline/engine";
 import { Legend, SkylineHint, ToolKey, ViewToggle, type View } from "./skyline/parts";
 import { useTokensSettings } from "./tokensSettings";
@@ -36,14 +36,14 @@ export function ContributionSkyline({ series, switchReverse, view, onViewChange,
     const cap = stacked ? heightCap : SKYLINE.heightCap;
     const grid = buildGrid(dayValues(series), dayMs(series.range.to), 0, { from: dayMs(series.range.from) }, { levelCurve: SKYLINE.levelCurve, heightCap: cap });
     const byDate = new Map<string, UsageDay>(series.kind === "usage" ? series.days.map((d) => [d.date, d]) : []);
-    const stack = stacked ? grid.cells.map((c) => lowerShare(byDate.get(c.date)?.claude ?? 0, byDate.get(c.date)?.codex ?? 0, minShare)) : null;
+    const stack = stacked ? grid.cells.map((c) => { const d = byDate.get(c.date); return stackCuts(TOKEN_TOOLS.map((tool) => d?.[tool] ?? 0), minShare); }) : null;
     const model: Model = { ...grid, months: monthLabels(grid.cells, grid.weeks), curve, stack };
     return { model, byDate };
   }, [series, stacked, minShare, heightCurve, heightCap]);
   const palettes = useMemo(() => {
-    if (!stacked) return { lower: PALETTE, upper: null };
+    if (!stacked) return [PALETTE];
     const ramps = tokenRamps(colorSet, SKYLINE.lightestShare, codexColor);
-    return { lower: ramps.claude, upper: ramps.codex };
+    return TOKEN_TOOLS.map((tool) => ramps[tool]);
   }, [stacked, colorSet, codexColor]);
   const [theme, setTheme] = useState<ThemeReadout>({ dark: false, swatches: [], key: [] });
   const [active, setActive] = useState(-1);
@@ -61,11 +61,11 @@ export function ContributionSkyline({ series, switchReverse, view, onViewChange,
   const describe = (i: number) => {
     const c = model.cells[i];
     if (!c) return "";
-    if (stacked) return tokenTip(byDate.get(c.date) ?? { date: c.date, count: 0, claude: 0, codex: 0 });
+    if (stacked) return tokenTip(byDate.get(c.date) ?? { date: c.date, count: 0, claude: 0, codex: 0, muse: 0 });
     return `${c.count ? `${number.format(c.count)} ${c.count === 1 ? chart.unit : chart.units}` : chart.none} ${chart.on} ${longDay.format(dayMs(c.date))}`;
   };
   const config: EngineConfig = {
-    model, duration: SKYLINE.durationMs, heightScale: 1, orbit: true, palette: palettes.lower, palette2: palettes.upper,
+    model, duration: SKYLINE.durationMs, heightScale: 1, orbit: true, palettes,
     switchMs: settings.switchMs, switchStagger: settings.switchStagger, switchReverse, segmentGap: settings.segmentGap,
     legendLevel, target: view === "skyline" ? 1 : 0, depth: SKYLINE.depth, locale: "en-US", setActive, setTheme, setAnnounce, describe,
   };
@@ -129,7 +129,7 @@ export function ContributionSkyline({ series, switchReverse, view, onViewChange,
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 pt-4 font-label text-label-sm text-muted">
         <SkylineHint view={view} />
         <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
-          {stacked && theme.key.length === 2 && <ToolKey colors={theme.key} />}
+          {stacked && theme.key.length === TOKEN_TOOLS.length && <ToolKey colors={theme.key} />}
           {theme.swatches.length > 0 && <Legend swatches={theme.swatches} pinned={pinnedLevel} onPin={setPinnedLevel} onPreview={setPreviewLevel} levels={copy.levels} />}
         </div>
       </div>

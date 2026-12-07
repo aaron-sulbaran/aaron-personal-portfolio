@@ -47,6 +47,7 @@ export function tokenTip(day: UsageDay): string {
   const parts = [
     day.claude > 0 ? `${t.claude} ${partOf(day.claude, scale)}` : "",
     day.codex > 0 ? `${t.codex} ${partOf(day.codex, scale)}` : "",
+    (day.muse ?? 0) > 0 ? `${t.muse} ${partOf(day.muse ?? 0, scale)}` : "",
   ].filter(Boolean);
   return t.tip(formatCompact(day.count, scale), when, parts.join(", "));
 }

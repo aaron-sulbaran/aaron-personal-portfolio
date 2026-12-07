@@ -1,9 +1,9 @@
 import { cameraInto, easeInOutCubic, lerp, riseAt, smoothstep, type Cam, type DepthSpec, type RGB } from "@/lib/metrics/skyline/maths";
 import { SKYLINE } from "@/lib/metrics/settings";
 import { OUTLINE_LEN, roundedCell } from "@/lib/metrics/skyline/prism";
-import { splitAt } from "@/lib/metrics/skyline/stack";
+import { splitAt, TOKEN_TOOLS } from "@/lib/metrics/skyline/stack";
 import { rgbaCss, type CssCache } from "@/lib/metrics/skyline/cssCache";
-import { alphaCss, CELL_SLOTS, polyPath, SLOT_HOVER, SLOT_UPPER, type AlphaCss } from "./paint";
+import { alphaCss, CELL_SLOTS, polyPath, SLOT_HOVER, toolSlot, type AlphaCss } from "./paint";
 import { flatCell } from "./flat";
 import { blend, clipUpper, px, py, segmentSides, splitTop, tone, topSeam } from "./segments";
 
@@ -34,11 +34,11 @@ export type Scene = {
   gutter: number;
   labelW: number;
   font: string;
-  // [empty, l1, l2, l3, l4, future] x rgb, eased toward the goal: the lower
-  // (or only) tool's ramp. col2 is the upper tool's l1 to l4, a copy of col's
-  // when the series is not stacked.
+  // [empty, l1, l2, l3, l4, future] x rgb, eased toward the goal: the first
+  // (or only) tool's ramp. pals holds every tool's l1 to l4 in TOKEN_TOOLS
+  // order, a copy of the first ramp when the series is not stacked.
   col: Float32Array;
-  col2: Float32Array;
+  pals: Float32Array;
   fg: RGB;
   bg: RGB;
   bgCss: string; // the page colour as a canvas string, for the seam between segments
@@ -49,18 +49,18 @@ export type Scene = {
   dy: Float32Array;
   lv: Uint8Array; // 0 to 4 the level, 5 a future day
   skip: Uint8Array; // 1 for an "outside" pad day: kept in the geometry, never drawn or hit
-  // The switch between series: each bar's height (grid units), lower share
-  // and two colours (n x 6) where it began, its heights and shares in the
-  // current series, and what blend() shows this frame. sw runs 0 to 1.
+  // The switch between series: each bar's height (grid units), stack cuts
+  // (one fewer than the tools) and one colour per tool where it began, its
+  // heights and cuts in the current series, and what blend() shows this
+  // frame. sw runs 0 to 1.
   hFrom: Float32Array;
   hTo: Float32Array;
   hgt: Float32Array;
-  shFrom: Float32Array;
-  shTo: Float32Array;
-  shr: Float32Array;
+  cutsFrom: Float32Array;
+  cutsTo: Float32Array;
+  cuts: Float32Array;
   cFrom: Float32Array;
-  low: Float32Array;
-  up: Float32Array;
+  seg: Float32Array;
   sw: number;
   swStagger: number;
   swReverse: boolean;
@@ -254,24 +254,29 @@ export const draw = (s: Scene) => {
 
     tone(s, i);
     const hv = hover[i];
-    const share = s.shr[i];
-    const split = share < 0.9995 ? splitAt(y0, w, share) : null;
+    const cutsAt = i * (TOKEN_TOOLS.length - 1);
     roundedCell(s.outline, cam, x0, y0, w, SKYLINE.prismRadius * w, 0, sc, s.ox, s.oy);
     const rise = z * ce * sc;
     const slot = i * CELL_SLOTS;
-    if (f) segmentSides(s, slot, rise, share);
+    if (f) segmentSides(s, slot, rise, cutsAt);
     if (fd > 0.004) {
       const t = s.tone;
       const empty = lv[i] === 0 || lv[i] === 5;
       flatCell(s, slot, rise, t[0], t[1], t[2], fd, empty);
-      if (split !== null) {
+      for (let tool = 1; tool < TOKEN_TOOLS.length; tool++) {
+        const cut = s.cuts[cutsAt + tool - 1];
+        if (cut >= 0.9995) continue;
         ctx.save();
-        clipUpper(s, x0, y0, w, split, rise);
-        flatCell(s, slot + SLOT_UPPER, rise, t[3], t[4], t[5], fd, empty);
+        clipUpper(s, x0, y0, w, splitAt(y0, w, cut), rise);
+        flatCell(s, slot + toolSlot(tool), rise, t[tool * 3], t[tool * 3 + 1], t[tool * 3 + 2], fd, empty);
         ctx.restore();
       }
-    } else splitTop(s, slot, x0, y0, w, split, rise);
-    if (split !== null && share > 0.0005) topSeam(s, x0, w, split, rise);
+    } else splitTop(s, slot, x0, y0, w, cutsAt, rise);
+    for (let k = 0; k < TOKEN_TOOLS.length - 1; k++) {
+      const cut = s.cuts[cutsAt + k];
+      const below = k === 0 ? 0 : s.cuts[cutsAt + k - 1];
+      if (cut < 0.9995 && cut - below > 0.0005) topSeam(s, x0, w, splitAt(y0, w, cut), rise);
+    }
     if (outline > 0.004 || hv > 0.02) {
       ctx.beginPath();
       polyPath(ctx, s.outline, OUTLINE_LEN, 0, -rise);

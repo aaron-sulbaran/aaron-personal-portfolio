@@ -281,8 +281,8 @@ export const siteContent = {
         `${total} contributions from ${from} to ${to}, shown as a ${skyline ? "3D skyline" : "heat map"}. Use the arrow keys to read individual days.`,
     },
     // The Tokens view of the same chart: total tokens (cache reads and writes
-    // included, as Claude Code counts them) from Claude Code and Codex, stacked
-    // with Claude from the base. Cursor is not on this toggle.
+    // included, as Claude Code counts them) from Claude Code, Codex and Muse
+    // Code, stacked with Claude from the base. Cursor is not on this toggle.
     tokens: {
       statsLabel: "Token figures",
       totalLabel: "tokens in the last 6 months",
@@ -302,9 +302,11 @@ export const siteContent = {
       // The tooltip's names for each tool's share, and the legend's key.
       claude: "Claude",
       codex: "Codex",
+      muse: "Muse",
       keyLabel: "Agents",
       keyClaude: "Claude Code",
       keyCodex: "Codex",
+      keyMuse: "Muse Code",
       tip: (total: string, day: string, parts: string) => `${total} tokens on ${day}${parts ? `: ${parts}` : ""}`,
       label: (total: string, from: string, to: string, skyline: boolean) =>
         `${total} agentic tokens from ${from} to ${to}, stacked by agent, shown as a ${skyline ? "3D skyline" : "heat map"}. Use the arrow keys to read individual days.`,

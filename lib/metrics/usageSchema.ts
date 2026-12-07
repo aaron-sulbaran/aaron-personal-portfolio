@@ -40,6 +40,7 @@ export const usageSnapshotSchema = z.object({
   tools: z.object({
     claude: z.object({ unit: z.literal("tokens") }).strict(),
     codex: z.object({ unit: z.literal("tokens") }).strict(),
+    muse: z.object({ unit: z.literal("tokens") }).strict().optional(),
     cursor: z.object({ unit: z.literal("requests") }).strict(),
   }).strict(),
   toolkit: toolkitSchema,
@@ -47,6 +48,7 @@ export const usageSnapshotSchema = z.object({
     d: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
     claude: counts,
     codex: counts,
+    muse: counts.optional(),
     cursor: z.object({ req: z.number().int().nonnegative() }).strict(),
   }).strict()),
 }).strict();
@@ -73,6 +75,7 @@ export const usageExportSchema = z.object({
     d: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
     claude: count,
     codex: count,
+    muse: count.optional(),
   }).strict()),
   toolkit: toolkitSchema,
 }).strict();

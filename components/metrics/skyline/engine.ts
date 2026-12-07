@@ -8,15 +8,15 @@ import { capture, loadModel, newScene, startFrom } from "./load";
 // something moves, pointer and keyboard input. React hands it a config ref
 // it re-reads every frame, so the loop never closes over stale props.
 
-// `curve` maps a count to a bar's height; `stack`, when the series has two
-// tools, is each cell's lower share (lib/metrics/skyline/stack.ts).
+// `curve` maps a count to a bar's height; `stack`, when the series is stacked
+// by tool, is each cell's cuts in TOKEN_TOOLS order (lib/metrics/skyline/stack.ts).
 export type Model = {
   cells: Cell[];
   weeks: number;
   max: number;
   months: { week: number; label: string }[];
   curve: HeightCurve;
-  stack: number[] | null;
+  stack: number[][] | null;
 };
 
 // The legend's colours: the empty day and the lower tool's four steps, and
@@ -28,8 +28,7 @@ export type EngineConfig = {
   duration: number;
   heightScale: number;
   orbit: boolean;
-  palette: string[];
-  palette2: string[] | null;
+  palettes: string[][];
   switchMs: number;
   switchStagger: number;
   // The switch sweeps newest week first (the wave coming back from Tokens).
@@ -76,7 +75,7 @@ export function createEngine(el: EngineElements, cfg: { current: EngineConfig })
   const reduceMq = window.matchMedia("(prefers-reduced-motion: reduce)");
   let reduced = reduceMq.matches;
   const colGoal = new Float32Array(18);
-  const col2Goal = new Float32Array(12);
+  const palsGoal = new Float32Array(36);
   let colReady = false;
   const ctl: Ctl = { target: 0, yawGoal: 0, elevGoal: 0, hovered: -1, pinned: -1, firstDay: 0, lastDay: 0 };
   let raf = 0;
@@ -125,14 +124,17 @@ export function createEngine(el: EngineElements, cfg: { current: EngineConfig })
     s.shadeCss = rgbString(s.shade[0], s.shade[1], s.shade[2]);
     const future = mixRGB(empty, s.bg, 0.55);
     const resolve = (list: string[]) => list.slice(0, 4).map((c) => resolveColor(el.probe, c, FALLBACK));
-    const lower = resolve(cfg.current.palette);
-    const upper = cfg.current.palette2 ? resolve(cfg.current.palette2) : lower;
+    const ramps = cfg.current.palettes.map(resolve);
+    const lower = ramps[0] ?? [];
     const all: RGB[] = [empty, ...lower, future];
     for (let k = 0; k < 6; k++) for (let ch = 0; ch < 3; ch++) colGoal[k * 3 + ch] = all[k][ch];
-    for (let k = 0; k < 4; k++) for (let ch = 0; ch < 3; ch++) col2Goal[k * 3 + ch] = upper[k][ch];
+    for (let tool = 0; tool < 3; tool++) {
+      const ramp = ramps[tool] ?? lower;
+      for (let k = 0; k < 4; k++) for (let ch = 0; ch < 3; ch++) palsGoal[tool * 12 + k * 3 + ch] = (ramp[k] ?? lower[k])[ch];
+    }
     if (!colReady || reduced || snap) {
       s.col.set(colGoal);
-      s.col2.set(col2Goal);
+      s.pals.set(palsGoal);
       colReady = true;
     }
     ctx.font = s.font;
@@ -141,7 +143,7 @@ export function createEngine(el: EngineElements, cfg: { current: EngineConfig })
     for (let k = 0; k < s.months.length; k++) s.monthW[k] = ctx.measureText(s.months[k].label).width;
     const css = (c: RGB) => rgbString(c[0], c[1], c[2]);
     const sw = all.slice(0, 5).map(css);
-    const key = cfg.current.palette2 ? [css(lower[3]), css(upper[3])] : [];
+    const key = cfg.current.palettes.length > 1 ? cfg.current.palettes.map((_, tool) => css((ramps[tool] ?? lower)[3])) : [];
     cfg.current.setTheme((prev) =>
       prev.dark === isDark && prev.swatches.join() === sw.join() && prev.key.join() === key.join() ? prev : { dark: isDark, swatches: sw, key },
     );
@@ -201,10 +203,10 @@ export function createEngine(el: EngineElements, cfg: { current: EngineConfig })
     }
 
     const kc = reduced ? 1 : 1 - Math.exp(-dt * 7);
-    for (let k = 0; k < 30; k++) {
-      const into = k < 18 ? s.col : s.col2;
+    for (let k = 0; k < 54; k++) {
+      const into = k < 18 ? s.col : s.pals;
       const at = k < 18 ? k : k - 18;
-      const goal = k < 18 ? colGoal[k] : col2Goal[at];
+      const goal = k < 18 ? colGoal[k] : palsGoal[at];
       const d = goal - into[at];
       if (Math.abs(d) > 0.4) {
         into[at] += d * kc;

@@ -20,7 +20,7 @@ export type GithubSeries = {
 
 // A token day: each tool's total (input, output, cache reads and cache
 // writes) and their sum in `count`.
-export type UsageDay = DayValue & { claude: number; codex: number };
+export type UsageDay = DayValue & { claude: number; codex: number; muse?: number };
 
 export type UsageSeries = {
   kind: "usage";
@@ -42,7 +42,7 @@ export type UsageSeries = {
 export type Series = GithubSeries | UsageSeries;
 
 // The selector the skyline reads a cell's height and colour through: the
-// contribution count, or the day's tokens from both tools together.
+// contribution count, or the day's tokens from all tools together.
 export function dayValues(series: Series): DayValue[] {
   switch (series.kind) {
     case "github":
