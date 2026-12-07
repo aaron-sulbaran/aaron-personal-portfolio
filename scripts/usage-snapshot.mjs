@@ -1,4 +1,4 @@
-// Reads local Claude and Codex logs and writes daily integer totals only.
+// Reads local Claude, Codex and Muse Code logs and writes daily integer totals only.
 // Nothing else leaves the laptop: no prompts, paths, ids, or model names.
 // Run: node scripts/usage-snapshot.mjs --since 2026-04-01 --out lib/metrics/data/usage-6mo.json
 //
@@ -17,6 +17,9 @@
 // Codex: input_tokens already includes cached_input_tokens and output_tokens
 // already includes reasoning, so `in` is the uncached part and the four fields
 // sum to Codex's own total_tokens.
+// Muse Code: scripts/muse-usage.mjs reads only the token records of its session
+// logs (which also hold prompts), so only per-day integers leave it. A day gets
+// a muse entry only when Muse logged tokens that day.
 //
 // It also writes `toolkit`: the agent setup's four counts (scripts/toolkit-counts.mjs)
 // and `named`, the call counts of the tools on the curated public list
@@ -31,6 +34,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { parseEnv } from "node:util";
 import { buildUsageExport } from "./usage-export.mjs";
+import { scanMuse } from "./muse-usage.mjs";
 import { windowStart } from "../lib/metrics/window.ts";
 import { collectCalls, localDay, namedToolkit, newTally } from "./toolkit-calls.mjs";
 import { countToolkit, setupNames } from "./toolkit-counts.mjs";
@@ -160,7 +164,7 @@ async function scanCodex(root) {
 
 function add(map, day, tool, patch) {
   const row = map.get(day) ?? { claude: blank(), codex: blank(), cursor: { req: 0 } };
-  const target = row[tool];
+  const target = (row[tool] ??= blank());
   for (const key of Object.keys(patch)) target[key] += patch[key];
   map.set(day, row);
 }
@@ -168,6 +172,9 @@ function add(map, day, tool, patch) {
 const home = homedir();
 const claudeFiles = await scanClaude(join(home, ".claude", "projects"));
 const codex = await scanCodex(join(home, ".codex", "sessions"));
+const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+const museRoot = join(process.env.XDG_DATA_HOME || join(home, ".local", "share"), "muse", "sessions");
+const muse = await scanMuse(museRoot, { since, timeZone });
 const days = new Map();
 const claudeRows = claudeRule === "app" ? claudeLines : [...claudeResponses.values()];
 for (const turn of claudeRows) {
@@ -175,14 +182,16 @@ for (const turn of claudeRows) {
 }
 for (const turn of claudeResponses.values()) add(days, turn.day, "claude", { msgs: 1 });
 for (const [day, bucket] of codex.days) add(days, day, "codex", bucket);
+for (const { d, ...bucket } of muse) add(days, d, "muse", bucket);
 
 const snapshot = {
   generated: new Date().toISOString(),
-  tz: Intl.DateTimeFormat().resolvedOptions().timeZone,
+  tz: timeZone,
   tools: {
     claude: { unit: "tokens" },
     codex: { unit: "tokens" },
     cursor: { unit: "requests" },
+    muse: { unit: "tokens" },
   },
   toolkit: { ...countToolkit({ home, vault }), named: namedToolkit(callTally, publicToolkit, setupNames({ home, vault })) },
   days: [...days.keys()].sort().map((d) => ({ d, ...days.get(d) })),
@@ -190,7 +199,7 @@ const snapshot = {
 
 const sum = (tool) => snapshot.days.reduce((acc, day) => {
   const c = day[tool];
-  return acc + c.in + c.out + c.cr + c.cw;
+  return c ? acc + c.in + c.out + c.cr + c.cw : acc;
 }, 0);
 const billions = (n) => `${(n / 1e9).toFixed(2)}B`;
 if (outPath) writeFileSync(outPath, `${JSON.stringify(snapshot, null, 2)}\n`);
@@ -201,7 +210,8 @@ if (exportPath) {
 }
 console.error(`claude files ${claudeFiles}, lines ${claudeLines.length}, responses ${claudeResponses.size}, rule ${claudeRule}`);
 console.error(`codex files ${codex.files}, days ${snapshot.days.length}`);
-console.error(`claude ${billions(sum("claude"))}, codex ${billions(sum("codex"))}`);
+console.error(`muse days ${muse.length}`);
+console.error(`claude ${billions(sum("claude"))}, codex ${billions(sum("codex"))}, muse ${billions(sum("muse"))}`);
 console.error("cursor request log not found; req stays 0");
 const kit = snapshot.toolkit;
 console.error(`toolkit: ${kit.customSkills} custom skills, ${kit.installedSkills} installed skills, ${kit.plugins} plugins, ${kit.mcpServers} MCP servers, ${kit.named.length} named`);

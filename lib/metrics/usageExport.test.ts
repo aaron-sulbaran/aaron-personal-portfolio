@@ -73,4 +73,19 @@ describe("buildUsageExport", () => {
     expect(out.days.reduce((n, d) => n + d.claude + d.codex, 0)).toBe(parsed.days.reduce((n, d) => n + toolTotal(d.claude) + toolTotal(d.codex), 0));
     for (const tool of out.toolkit.named) expect(publicList.some((p) => p.name === tool.name && p.group === tool.group)).toBe(true);
   });
+
+  it("carries Muse Code's total on the days that have it, and still passes the schema", () => {
+    const withMuse = {
+      ...input,
+      tools: { ...input.tools, muse: { unit: "tokens" } },
+      days: input.days.map((d) => (d.d === "2026-10-01" ? { ...d, muse: counts(2) } : d)),
+    };
+    const out = buildUsageExport(withMuse, publicList, { from: "2026-04-19" });
+    expect(out.days).toEqual([
+      { d: "2026-10-01", claude: 40, codex: 20, muse: 8 },
+      { d: "2026-10-02", claude: 8, codex: 0 },
+    ]);
+    expect(usageExportSchema.safeParse(out).success).toBe(true);
+  });
 });
+

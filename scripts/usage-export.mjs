@@ -19,7 +19,9 @@ export function buildUsageExport(snapshot, publicList, { from = "0000-00-00", ge
     version: USAGE_EXPORT_VERSION,
     generatedAt,
     tz: snapshot.tz,
-    days: snapshot.days.filter((day) => day.d >= from).map((day) => ({ d: day.d, claude: total(day.claude), codex: total(day.codex) })),
+    days: snapshot.days
+      .filter((day) => day.d >= from)
+      .map((day) => ({ d: day.d, claude: total(day.claude), codex: total(day.codex), ...(day.muse ? { muse: total(day.muse) } : {}) })),
     toolkit: { customSkills, installedSkills, plugins, mcpServers, named },
   });
 }
