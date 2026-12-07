@@ -1,6 +1,6 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, relative } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { museDays, museSessionFiles, scanMuse } from "../../scripts/muse-usage.mjs";
 
@@ -111,6 +111,24 @@ describe("museDays: what never counts", () => {
     expect(museDays([started, tool, noUsage, "not json", null, 42], UTC)).toEqual([]);
   });
 
+  it("counts records with no usable id one by one instead of merging them", () => {
+    const usage = { input_tokens: 10, output_tokens: 1 };
+    const ids = [undefined, undefined, "", "", { nested: 1 }, { nested: 2 }, null, null];
+    const calls = ids.map((id) => ({ ...completed("x", "2026-11-20T10:00:00Z", usage), id }));
+    const checks = ids.map((id) => ({ ...review("x", "2026-11-20T10:00:00Z", usage), id }));
+    const reminders = ids.map((usageId) => attribution("x", "2026-11-20T10:00:00Z", { ...reminder("x", usage), usage_id: usageId }));
+    const [day] = museDays([...calls, ...checks, ...reminders], UTC);
+    expect(day.msgs).toBe(24);
+    expect(day.in + day.out).toBe(24 * 11);
+  });
+
+  it("keeps every field a safe whole number, even when a value is absurd", () => {
+    const huge = { input_tokens: 1e308, cached_tokens: 5, output_tokens: 1e308 };
+    const rows = [completed("a", "2026-11-20T10:00:00Z", huge), completed("b", "2026-11-20T11:00:00Z", huge)];
+    const [day] = museDays(rows, UTC);
+    for (const key of ["in", "out", "cr", "cw", "msgs"] as const) expect(Number.isSafeInteger(day[key])).toBe(true);
+  });
+
   it("never lets fresh input go below zero", () => {
     const rows = [completed("a", "2026-11-20T10:00:00Z", { input_tokens: 100, cached_tokens: 150, output_tokens: 10 })];
     expect(museDays(rows, UTC)[0]).toMatchObject({ in: 0, cr: 150, out: 10 });
@@ -163,6 +181,11 @@ describe("reading the session folders", () => {
       "2026/11/20/s1/subagent/k1/session.jsonl",
       "2026/11/21/s2/session.jsonl",
     ]);
+  });
+
+  it("returns absolute paths, even for a relative root", () => {
+    write("2026/11/20/s1/session.jsonl", []);
+    expect(museSessionFiles(relative(process.cwd(), root))).toEqual([join(root, "2026/11/20/s1/session.jsonl")]);
   });
 
   it("returns nothing for a folder that does not exist", () => {
