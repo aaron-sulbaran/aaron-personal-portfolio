@@ -68,6 +68,11 @@ describe("the token tooltip", () => {
     expect(tokenTip(day("2026-10-04", 821_000_000, 0))).toBe("821M tokens on Sunday, October 4: Claude 821M");
     expect(tokenTip(day("2026-10-05", 0, 0))).toBe("No tokens on Monday, October 5");
   });
+  it("adds Muse Code's share after Codex's, and leaves it out on a day without it", () => {
+    const withMuse = { date: "2026-11-30", claude: 2_400_000_000, codex: 15_400_000, muse: 7_700_000, count: 2_423_100_000 };
+    expect(tokenTip(withMuse)).toBe("2.4B tokens on Monday, November 30: Claude 2.4B, Codex 15.4M, Muse 7.7M");
+    expect(tokenTip({ ...withMuse, muse: 0, count: 2_415_400_000 })).toBe("2.4B tokens on Monday, November 30: Claude 2.4B, Codex 15.4M");
+  });
 });
 
 describe("the token figures", () => {

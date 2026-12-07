@@ -51,6 +51,14 @@ describe("loadUsageSeries", () => {
     expect(series.toolkit.named).toEqual([{ name: listed.name, group: listed.group, calls: 3 }]);
   });
 
+  it("reads a feed that carries Muse Code instead of falling back, with Muse in each day's sum", async () => {
+    const days = [{ d: "2026-10-15", claude: 1_000_000, codex: 500_000, muse: 250_000 }, { d: "2026-10-16", claude: 2_000_000, codex: 0 }];
+    const series = await load(reply(feed({ days })) as unknown as typeof fetch);
+    expect(series).toMatchObject({ kind: "usage", total: 3_750_000, updatedAt: "2026-10-17" });
+    expect(series.days.find((d) => d.date === "2026-10-15")).toMatchObject({ claude: 1_000_000, codex: 500_000, muse: 250_000, count: 1_750_000 });
+    expect(series.days.find((d) => d.date === "2026-10-16")).toMatchObject({ muse: 0, count: 2_000_000 });
+  });
+
   it("falls back to the committed snapshot on each failure mode", async () => {
     const failures: Array<[string, () => typeof fetch, Record<string, string | undefined>?]> = [
       ["VAULT_REPO unset", () => reply(feed()) as unknown as typeof fetch, { VAULT_REPO: "" }],

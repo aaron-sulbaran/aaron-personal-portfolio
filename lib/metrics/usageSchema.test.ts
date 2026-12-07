@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import snapshot from "./data/usage-6mo.json";
-import { toolTotal, usageSnapshotSchema, type UsageSnapshot } from "./usageSchema";
+import { toolTotal, usageExportSchema, usageSnapshotSchema, USAGE_EXPORT_VERSION, type UsageSnapshot } from "./usageSchema";
 
 const day: UsageSnapshot["days"][number] = {
   d: "2026-10-01",
@@ -47,5 +47,33 @@ describe("usage snapshot", () => {
 
   it("parses the committed snapshot: daily integers and nothing else", () => {
     expect(usageSnapshotSchema.safeParse(snapshot).success).toBe(true);
+  });
+
+  it("parses a snapshot that carries Muse Code, and one from before it", () => {
+    const muse = { in: 1, out: 2, cr: 3, cw: 0, msgs: 1 };
+    const withMuse = { ...head, tools: { ...head.tools, muse: { unit: "tokens" } }, days: [{ ...day, muse }] };
+    expect(usageSnapshotSchema.safeParse(withMuse).success).toBe(true);
+    expect(usageSnapshotSchema.safeParse({ ...head, days: [day] }).success).toBe(true);
+    expect(usageSnapshotSchema.safeParse({ ...withMuse, days: [{ ...day, muse: { ...muse, prompt: "x" } }] }).success).toBe(false);
+    expect(usageSnapshotSchema.safeParse({ ...withMuse, days: [{ ...day, muse: { ...muse, in: -1 } }] }).success).toBe(false);
+  });
+});
+
+describe("the daily feed", () => {
+  const feedHead = { version: USAGE_EXPORT_VERSION, generatedAt: "2026-12-07T06:00:00.000Z", tz: "America/Chicago", toolkit: head.toolkit };
+
+  it("parses a day with or without Muse Code's total", () => {
+    expect(usageExportSchema.safeParse({ ...feedHead, days: [{ d: "2026-10-01", claude: 5, codex: 1 }] }).success).toBe(true);
+    expect(usageExportSchema.safeParse({ ...feedHead, days: [{ d: "2026-11-20", claude: 5, codex: 1, muse: 3 }] }).success).toBe(true);
+  });
+
+  it("still rejects an unknown agent, or a Muse total that is not a whole number of tokens", () => {
+    const bad = [
+      { d: "2026-11-20", claude: 5, codex: 1, cursor: 2 },
+      { d: "2026-11-20", claude: 5, codex: 1, muse: 1.5 },
+      { d: "2026-11-20", claude: 5, codex: 1, muse: -1 },
+      { d: "2026-11-20", claude: 5, codex: 1, muse: "3" },
+    ];
+    for (const d of bad) expect(usageExportSchema.safeParse({ ...feedHead, days: [d] }).success).toBe(false);
   });
 });
