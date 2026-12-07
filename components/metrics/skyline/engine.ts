@@ -3,6 +3,7 @@ import { draw, extent, type DepthSpec } from "./draw";
 import { resolveColor, resolveRGBA, rgbString } from "./paint";
 import { attachInput, type Ctl } from "./input";
 import { capture, loadModel, newScene, startFrom } from "./load";
+import { TOKEN_TOOLS } from "@/lib/metrics/skyline/stack";
 
 // The imperative half: one scene per mount, a rAF loop that only runs while
 // something moves, pointer and keyboard input. React hands it a config ref
@@ -75,7 +76,7 @@ export function createEngine(el: EngineElements, cfg: { current: EngineConfig })
   const reduceMq = window.matchMedia("(prefers-reduced-motion: reduce)");
   let reduced = reduceMq.matches;
   const colGoal = new Float32Array(18);
-  const palsGoal = new Float32Array(36);
+  const palsGoal = new Float32Array(TOKEN_TOOLS.length * 12);
   let colReady = false;
   const ctl: Ctl = { target: 0, yawGoal: 0, elevGoal: 0, hovered: -1, pinned: -1, firstDay: 0, lastDay: 0 };
   let raf = 0;
@@ -128,7 +129,7 @@ export function createEngine(el: EngineElements, cfg: { current: EngineConfig })
     const lower = ramps[0] ?? [];
     const all: RGB[] = [empty, ...lower, future];
     for (let k = 0; k < 6; k++) for (let ch = 0; ch < 3; ch++) colGoal[k * 3 + ch] = all[k][ch];
-    for (let tool = 0; tool < 3; tool++) {
+    for (let tool = 0; tool < TOKEN_TOOLS.length; tool++) {
       const ramp = ramps[tool] ?? lower;
       for (let k = 0; k < 4; k++) for (let ch = 0; ch < 3; ch++) palsGoal[tool * 12 + k * 3 + ch] = (ramp[k] ?? lower[k])[ch];
     }
@@ -203,10 +204,10 @@ export function createEngine(el: EngineElements, cfg: { current: EngineConfig })
     }
 
     const kc = reduced ? 1 : 1 - Math.exp(-dt * 7);
-    for (let k = 0; k < 54; k++) {
-      const into = k < 18 ? s.col : s.pals;
-      const at = k < 18 ? k : k - 18;
-      const goal = k < 18 ? colGoal[k] : palsGoal[at];
+    for (let k = 0; k < colGoal.length + palsGoal.length; k++) {
+      const into = k < colGoal.length ? s.col : s.pals;
+      const at = k < colGoal.length ? k : k - colGoal.length;
+      const goal = k < colGoal.length ? colGoal[k] : palsGoal[at];
       const d = goal - into[at];
       if (Math.abs(d) > 0.4) {
         into[at] += d * kc;

@@ -2,7 +2,7 @@ import { FACE_X, FACE_Y, switchAt } from "@/lib/metrics/skyline/maths";
 import { frontChain, frontEdgeX, OUTLINE_LEN, prismSilhouette } from "@/lib/metrics/skyline/prism";
 import { rgbCss } from "@/lib/metrics/skyline/cssCache";
 import type { Scene } from "./draw";
-import { TOKEN_TOOLS } from "@/lib/metrics/skyline/stack";
+import { splitAt, TOKEN_TOOLS } from "@/lib/metrics/skyline/stack";
 import { polyPath, SLOT_FACE_X, SLOT_FACE_Y, SLOT_TOP, toolSlot } from "./paint";
 
 // A bar in one segment per tool: the first tool from the base, each next on
@@ -172,7 +172,7 @@ export const splitTop = (s: Scene, slot: number, x0: number, y0: number, w: numb
     const cut = s.cuts[cutsAt + tool - 1];
     if (cut >= 0.9995) continue;
     ctx.save();
-    clipUpper(s, x0, y0, w, y0 + w * (1 - Math.max(0, Math.min(1, cut))), rise);
+    clipUpper(s, x0, y0, w, splitAt(y0, w, cut), rise);
     ctx.beginPath();
     polyPath(ctx, s.outline, OUTLINE_LEN, 0, -rise);
     ctx.fillStyle = rgbCss(s.cellCss, slot + toolSlot(tool) + SLOT_TOP, t[tool * 3], t[tool * 3 + 1], t[tool * 3 + 2]);
