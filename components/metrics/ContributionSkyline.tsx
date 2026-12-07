@@ -64,6 +64,17 @@ export function ContributionSkyline({ series, switchReverse, view, onViewChange,
     if (stacked) return tokenTip(byDate.get(c.date) ?? { date: c.date, count: 0, claude: 0, codex: 0, muse: 0 });
     return `${c.count ? `${number.format(c.count)} ${c.count === 1 ? chart.unit : chart.units}` : chart.none} ${chart.on} ${longDay.format(dayMs(c.date))}`;
   };
+  // Where the tooltip must wrap (a phone), it breaks at the colon: the day on
+  // one line, each tool's share on the next.
+  const tipLines = (text: string) => {
+    const at = text.indexOf(": ");
+    if (at < 0) return text;
+    return (
+      <>
+        <span className="inline-block">{text.slice(0, at + 1)}</span> <span className="inline-block">{text.slice(at + 2)}</span>
+      </>
+    );
+  };
   const config: EngineConfig = {
     model, duration: SKYLINE.durationMs, heightScale: 1, orbit: true, palettes,
     switchMs: settings.switchMs, switchStagger: settings.switchStagger, switchReverse, segmentGap: settings.segmentGap,
@@ -121,8 +132,8 @@ export function ContributionSkyline({ series, switchReverse, view, onViewChange,
             style={{ maxWidth: "none", touchAction: skyline ? "pan-y" : "auto" }}
           />
         </div>
-        <div ref={tipRef} role="tooltip" aria-hidden={active < 0} className="pointer-events-none absolute left-0 top-0 z-20 whitespace-nowrap rounded-md bg-foreground px-2.5 py-1.5 font-label text-label-sm text-background transition-opacity duration-150 motion-reduce:transition-none" style={{ opacity: active >= 0 ? 1 : 0 }}>
-          {active >= 0 ? describe(active) : " "}
+        <div ref={tipRef} role="tooltip" aria-hidden={active < 0} className="pointer-events-none absolute left-0 top-0 z-20 w-max max-w-[calc(100%-4px)] rounded-md bg-foreground px-2.5 py-1.5 font-label text-label-sm text-background transition-opacity duration-150 motion-reduce:transition-none" style={{ opacity: active >= 0 ? 1 : 0 }}>
+          {active >= 0 ? tipLines(describe(active)) : " "}
           <span aria-hidden="true" className="absolute top-full h-0 w-0 border-x-[5px] border-t-[5px] border-x-transparent border-t-foreground" style={{ left: "var(--arrow, 50%)", marginLeft: -5 }} />
         </div>
       </div>
