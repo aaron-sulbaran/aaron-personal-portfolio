@@ -1,6 +1,5 @@
 "use client";
 
-// Adapted from "Contribution Skyline" on 21st.dev (https://21st.dev/), reskinned to the site's tokens and type.
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { siteContent } from "@/lib/content";
 import { formatCompact, tokenTip } from "@/lib/metrics/format";
