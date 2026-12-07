@@ -2,7 +2,7 @@
 // Only dates and integers leave this module: no prompts, paths, ids or names.
 
 import { createReadStream, readdirSync } from "node:fs";
-import { join, relative, sep } from "node:path";
+import { join, relative, resolve, sep } from "node:path";
 import { createInterface } from "node:readline";
 
 function isObj(value) {
@@ -10,7 +10,20 @@ function isObj(value) {
 }
 
 function num(value) {
-  return typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : 0;
+  if (typeof value !== "number" || !Number.isFinite(value) || value < 0) return 0;
+  const truncated = Math.trunc(value);
+  return Number.isSafeInteger(truncated) ? truncated : 0;
+}
+
+function capAdd(current, delta) {
+  const sum = current + delta;
+  return sum > Number.MAX_SAFE_INTEGER ? Number.MAX_SAFE_INTEGER : sum;
+}
+
+function dedupeKey(prefix, id) {
+  if (typeof id === "string" && id.length > 0) return `${prefix}:${id}`;
+  if (typeof id === "number" && Number.isFinite(id)) return `${prefix}:${id}`;
+  return null;
 }
 
 function blank() {
@@ -38,7 +51,7 @@ function extract(row) {
     if (!isObj(event.usage)) return null;
     const usage = event.usage;
     return {
-      key: `call:${row.id}`,
+      key: dedupeKey("call", row.id),
       input: usage.input_tokens,
       cr: usage.cached_tokens ?? usage.cache_read_tokens ?? 0,
       cw: usage.cache_write_tokens ?? 0,
@@ -49,7 +62,7 @@ function extract(row) {
     if (!isObj(event.usage)) return null;
     const usage = event.usage;
     return {
-      key: `review:${row.id}`,
+      key: dedupeKey("review", row.id),
       input: usage.input_tokens,
       cr: usage.cached_input_tokens ?? 0,
       cw: usage.cache_write_tokens ?? 0,
@@ -66,7 +79,7 @@ function extract(row) {
     if (quantity.unit !== "tokens") return null;
     if (quantity.reported === false) return null;
     return {
-      key: `usage:${record.usage_id}`,
+      key: dedupeKey("usage", record.usage_id),
       input: quantity.input_tokens,
       cr: quantity.cached_tokens ?? quantity.cache_read_tokens ?? 0,
       cw: quantity.cache_write_tokens ?? 0,
@@ -76,46 +89,57 @@ function extract(row) {
   return null;
 }
 
-export function museDays(rows, opts = {}) {
+function makeAccumulator(opts = {}) {
   const since = opts?.since;
   const timeZone = opts?.timeZone ?? "UTC";
   const fmt = new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" });
   const seen = new Set();
   const days = new Map();
-  for (const row of rows ?? []) {
-    if (!isObj(row)) continue;
+  function add(row) {
+    if (!isObj(row)) return;
     const recordedAt = row.recorded_at;
-    if (typeof recordedAt !== "number" || !Number.isFinite(recordedAt) || recordedAt <= 0) continue;
+    if (typeof recordedAt !== "number" || !Number.isFinite(recordedAt) || recordedAt <= 0) return;
     const counted = extract(row);
-    if (!counted) continue;
-    if (seen.has(counted.key)) continue;
-    seen.add(counted.key);
+    if (!counted) return;
+    if (counted.key !== null) {
+      if (seen.has(counted.key)) return;
+      seen.add(counted.key);
+    }
     const day = dayOf(recordedAt, fmt);
-    if (!day) continue;
-    if (since && day < since) continue;
+    if (!day) return;
+    if (since && day < since) return;
     const input = num(counted.input);
     const cr = num(counted.cr);
     const cw = num(counted.cw);
     const out = num(counted.out);
     const bucket = days.get(day) ?? blank();
-    bucket.in += Math.max(0, input - cr - cw);
-    bucket.out += out;
-    bucket.cr += cr;
-    bucket.cw += cw;
-    bucket.msgs += 1;
+    bucket.in = capAdd(bucket.in, Math.max(0, input - cr - cw));
+    bucket.out = capAdd(bucket.out, out);
+    bucket.cr = capAdd(bucket.cr, cr);
+    bucket.cw = capAdd(bucket.cw, cw);
+    bucket.msgs = capAdd(bucket.msgs, 1);
     days.set(day, bucket);
   }
-  return [...days.keys()].sort().map((d) => {
-    const bucket = days.get(d);
-    return {
-      d,
-      in: Math.trunc(bucket.in),
-      out: Math.trunc(bucket.out),
-      cr: Math.trunc(bucket.cr),
-      cw: Math.trunc(bucket.cw),
-      msgs: Math.trunc(bucket.msgs),
-    };
-  });
+  function result() {
+    return [...days.keys()].sort().map((d) => {
+      const bucket = days.get(d);
+      return {
+        d,
+        in: Math.trunc(bucket.in),
+        out: Math.trunc(bucket.out),
+        cr: Math.trunc(bucket.cr),
+        cw: Math.trunc(bucket.cw),
+        msgs: Math.trunc(bucket.msgs),
+      };
+    });
+  }
+  return { add, result };
+}
+
+export function museDays(rows, opts = {}) {
+  const acc = makeAccumulator(opts);
+  for (const row of rows ?? []) acc.add(row);
+  return acc.result();
 }
 
 function isSessionPath(root, path) {
@@ -144,8 +168,9 @@ function walk(dir, root, acc) {
 
 export function museSessionFiles(root) {
   if (typeof root !== "string" || !root) return [];
+  const absRoot = resolve(root);
   const acc = [];
-  walk(root, root, acc);
+  walk(absRoot, absRoot, acc);
   return acc.sort();
 }
 
@@ -165,13 +190,13 @@ async function readLines(path, onLine) {
 }
 
 export async function scanMuse(root, opts) {
-  const rows = [];
+  const acc = makeAccumulator(opts);
   for (const path of museSessionFiles(root)) {
     try {
-      await readLines(path, (row) => rows.push(row));
+      await readLines(path, (row) => acc.add(row));
     } catch {
       continue;
     }
   }
-  return museDays(rows, opts);
+  return acc.result();
 }
