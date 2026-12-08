@@ -1,4 +1,3 @@
-// Adapted from "Contribution Skyline" on 21st.dev (https://21st.dev/).
 // The pure half: dates, grid, levels, camera and colour maths. No DOM.
 
 import type { DayValue, Streak as SeriesStreak } from "../series";
